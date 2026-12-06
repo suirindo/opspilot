@@ -1,6 +1,6 @@
 # OpsPilot
 
-**Self-hosted AI ops employee for small teams.**  
+**Self-hosted ops employee for small teams.**  
 Turn group chat into tasks, reminders, and a Friday weekly report — without asking your team to install another app.
 
 [![CI](https://github.com/zhangrui1019/opspilot/actions/workflows/ci.yml/badge.svg)](https://github.com/zhangrui1019/opspilot/actions/workflows/ci.yml)
