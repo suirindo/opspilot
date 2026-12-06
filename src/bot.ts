@@ -1,6 +1,7 @@
 import { Bot } from 'grammy';
 import { completeTask, createTask, DEFAULT_TENANT_ID, listTasks, summary } from './db.js';
 import type { Task } from './db.js';
+import { parseDue } from './due.js';
 
 function fmtDate(value: string): string {
   const d = new Date(value);
@@ -16,33 +17,6 @@ function fmtDate(value: string): string {
 function taskLine(t: Task): string {
   const mark = t.status === 'done' ? '✅' : new Date(t.dueAt).getTime() < Date.now() ? '🔴' : '•';
   return `${mark} #${t.id} ${t.title} — ${t.assignee} · ${fmtDate(t.dueAt)}`;
-}
-
-/**
- * Parses the small due-date vocabulary supported by the chat bot.
- * Falls back to `undefined`, which lets the repository choose the default.
- */
-function parseDue(raw?: string): string | undefined {
-  if (!raw) return undefined;
-  const text = raw.trim();
-  const now = new Date();
-  const dayMatch = text.match(/^(today|tomorrow)\s+(.*)$/i);
-  if (dayMatch) {
-    const base = new Date(now);
-    if (dayMatch[1].toLowerCase() === 'tomorrow') base.setDate(base.getDate() + 1);
-    const clock = dayMatch[2].match(/^(\d{1,2})(?::(\d{2}))?\s*(am|pm)?$/i);
-    if (clock) {
-      let hour = Number(clock[1]);
-      const minute = Number(clock[2] || 0);
-      const suffix = (clock[3] || '').toLowerCase();
-      if (suffix === 'pm' && hour < 12) hour += 12;
-      if (suffix === 'am' && hour === 12) hour = 0;
-      base.setHours(hour, minute, 0, 0);
-      return base.toISOString();
-    }
-  }
-  const parsed = new Date(text);
-  return Number.isNaN(parsed.getTime()) ? undefined : parsed.toISOString();
 }
 
 /**
