@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="OpsPilot — self-hosted ops employee for small teams. Turn group chat into tasks, reminders, and weekly reports." />
+    <title>OpsPilot — your team's self-hosted ops employee</title>
+    <link rel="icon" href="/logo.svg" />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <div class="app">
+      <aside class="sidebar">
+        <a class="brand" href="/">
+          <img src="/logo.svg" alt="" />
+          <span>OpsPilot</span>
+        </a>
+        <nav>
+          <a class="nav active" href="#today">
+            <span class="ico">◉</span> Today
+          </a>
+          <a class="nav" href="#tasks">
+            <span class="ico">☰</span> All tasks
+          </a>
+          <a class="nav" href="#weekly">
+            <span class="ico">▥</span> Weekly report
+          </a>
+        </nav>
+        <div class="side-card">
+          <b>Chat-first</b>
+          <p>Create tasks from Telegram. Your team never has to open this dashboard.</p>
+          <code>/task Clean the office — Alex — 3pm</code>
+        </div>
+        <div class="sidebar-foot">
+          <a href="https://github.com/zhangrui1019/opspilot" target="_blank" rel="noopener">GitHub ↗</a>
+          <span>v0.1.0 · self-hosted</span>
+        </div>
+      </aside>
+
+      <main class="main">
+        <header class="topbar">
+          <div>
+            <div class="eyebrow" id="today-label">Today</div>
+            <h1>Good <span id="daypart">morning</span>, team.</h1>
+            <p class="muted">One place to see what’s due, what’s late, and who’s carrying the week.</p>
+          </div>
+          <div class="topbar-actions">
+            <a class="btn ghost" href="#weekly">Weekly report</a>
+            <button class="btn primary" id="add-open">+ New task</button>
+          </div>
+        </header>
+
+        <section class="stats" aria-label="Overview">
+          <article class="stat">
+            <span class="stat-label">Open</span>
+            <b id="stat-open">—</b>
+            <span class="stat-foot">tasks in flight</span>
+          </article>
+          <article class="stat danger">
+            <span class="stat-label">Overdue</span>
+            <b id="stat-overdue">—</b>
+            <span class="stat-foot">needs a nudge</span>
+          </article>
+          <article class="stat success">
+            <span class="stat-label">Done</span>
+            <b id="stat-done">—</b>
+            <span class="stat-foot">all time</span>
+          </article>
+          <article class="stat">
+            <span class="stat-label">Completion</span>
+            <b id="stat-rate">—</b>
+            <span class="stat-foot">done / total</span>
+          </article>
+        </section>
+
+        <section class="content-grid">
+          <div class="panel" id="today">
+            <div class="panel-head">
+              <div>
+                <h2>Today &amp; overdue</h2>
+                <p class="muted">Sorted by due time. Check one off when it’s done.</p>
+              </div>
+              <div class="segmented" role="group" aria-label="Filter">
+                <button class="seg active" data-filter="open">Open</button>
+                <button class="seg" data-filter="all">All</button>
+              </div>
+            </div>
+            <div id="task-list" class="task-list">
+              <div class="loading">Loading tasks…</div>
+            </div>
+          </div>
+
+          <aside class="right-col">
+            <section class="panel weekly" id="weekly">
+              <div class="panel-head">
+                <div>
+                  <h2>This week</h2>
+                  <p class="muted">A snapshot for the Friday message.</p>
+                </div>
+                <span class="badge" id="week-badge">—</span>
+              </div>
+              <div class="progress">
+                <div class="progress-bar"><span id="week-bar"></span></div>
+                <div class="progress-meta"><b id="week-rate">0%</b><span id="week-count">0 / 0 done</span></div>
+              </div>
+              <div class="people" id="people"></div>
+              <button class="btn ghost full" id="copy-weekly">Copy weekly summary</button>
+            </section>
+
+            <section class="panel chat-card">
+              <div class="chat-head">
+                <b>Telegram bot</b>
+                <span class="chip">optional</span>
+              </div>
+              <p class="muted">Connect a bot token and your team can create tasks from chat.</p>
+              <div class="chat-row"><code>/task</code><span>Create a task</span></div>
+              <div class="chat-row"><code>/today</code><span>See today’s list</span></div>
+              <div class="chat-row"><code>/weekly</code><span>Get the report</span></div>
+            </section>
+          </aside>
+        </section>
+
+        <footer class="foot">
+          <span>OpsPilot · self-hosted, open source, no per-seat pricing.</span>
+          <span>Data stays on your machine.</span>
+        </footer>
+      </main>
+    </div>
+
+    <dialog id="task-dialog">
+      <form method="dialog" id="task-form">
+        <div class="dialog-head">
+          <div>
+            <h2>New task</h2>
+            <p class="muted">Keep it short. You can refine later.</p>
+          </div>
+          <button class="icon-btn" value="cancel" aria-label="Close">×</button>
+        </div>
+        <label>
+          <span>What needs to happen?</span>
+          <input name="title" placeholder="Deep clean — Wang’s apartment" required maxlength="160" />
+        </label>
+        <div class="form-row">
+          <label>
+            <span>Who</span>
+            <input name="assignee" placeholder="Alex" maxlength="40" />
+          </label>
+          <label>
+            <span>Due</span>
+            <input name="dueAt" type="datetime-local" />
+          </label>
+        </div>
+        <div class="dialog-actions">
+          <button class="btn ghost" value="cancel" type="button" id="cancel-add">Cancel</button>
+          <button class="btn primary" value="default" type="submit">Create task</button>
+        </div>
+        <p class="form-error" id="form-error" hidden></p>
+      </form>
+    </dialog>
+
+    <div class="toast" id="toast" role="status"></div>
+    <script src="/app.js"></script>
+  </body>
+</html>

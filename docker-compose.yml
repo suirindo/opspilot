@@ -1,0 +1,17 @@
+services:
+  opspilot:
+    build: .
+    container_name: opspilot
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      PORT: 3000
+      DATA_DIR: /data
+      SEED_DEMO: "true"
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+    volumes:
+      - opspilot-data:/data
+
+volumes:
+  opspilot-data:

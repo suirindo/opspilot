@@ -1,0 +1,224 @@
+const state = {
+  tasks: [],
+  summary: null,
+  filter: 'open'
+};
+
+const $ = (id) => document.getElementById(id);
+
+function escapeHtml(value) {
+  return String(value ?? '')
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#039;');
+}
+
+function fmtDue(value) {
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return 'No due date';
+  const today = new Date();
+  const sameDay = d.toDateString() === today.toDateString();
+  const time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  if (sameDay) return `Today ${time}`;
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) + ` ${time}`;
+}
+
+function isOverdue(task) {
+  return task.status !== 'done' && new Date(task.dueAt).getTime() < Date.now();
+}
+
+function render() {
+  const list = $('task-list');
+  const rows = state.filter === 'open' ? state.tasks.filter((t) => t.status !== 'done') : state.tasks;
+  if (!rows.length) {
+    list.innerHTML = `<div class="empty">${state.filter === 'open' ? 'Nothing open. Nice work.' : 'No tasks yet. Create the first one.'}</div>`;
+    return;
+  }
+  list.innerHTML = rows
+    .map((t) => {
+      const overdue = isOverdue(t);
+      const done = t.status === 'done';
+      const initials = (t.assignee || '?').trim().slice(0, 1).toUpperCase();
+      return `
+        <div class="task ${done ? 'done' : ''}">
+          <input class="check" type="checkbox" ${done ? 'checked disabled' : ''} data-id="${t.id}" aria-label="Complete ${escapeHtml(t.title)}" />
+          <div class="task-main">
+            <div class="task-title">${escapeHtml(t.title)}</div>
+            <div class="task-meta">
+              <span class="avatar">${escapeHtml(initials)}</span>
+              <span>${escapeHtml(t.assignee || 'Unassigned')}</span>
+              <span>·</span>
+              <span>${escapeHtml(fmtDue(t.dueAt))}</span>
+              ${overdue ? '<span class="pill overdue">Overdue</span>' : ''}
+              ${done ? '<span class="pill done">Done</span>' : ''}
+            </div>
+          </div>
+        </div>`;
+    })
+    .join('');
+
+  list.querySelectorAll('.check:not(:disabled)').forEach((el) => {
+    el.addEventListener('change', () => completeTask(Number(el.dataset.id)));
+  });
+}
+
+function renderSummary() {
+  const s = state.summary;
+  if (!s) return;
+  $('stat-open').textContent = s.open;
+  $('stat-overdue').textContent = s.overdue;
+  $('stat-done').textContent = s.done;
+  $('stat-rate').textContent = `${s.completionRate}%`;
+  $('week-badge').textContent = `${s.total} tasks`;
+  $('week-rate').textContent = `${s.completionRate}%`;
+  $('week-count').textContent = `${s.done} / ${s.total} done`;
+  $('week-bar').style.width = `${s.completionRate}%`;
+  $('people').innerHTML = s.byAssignee.length
+    ? s.byAssignee
+        .map(
+          (p) => `
+        <div class="person">
+          <span class="person-left"><span class="avatar">${escapeHtml((p.assignee || '?').slice(0, 1).toUpperCase())}</span>${escapeHtml(p.assignee)}</span>
+          <span>${p.done} / ${p.total}</span>
+        </div>`
+        )
+        .join('')
+    : '<div class="muted" style="font-size:11.5px">No tasks yet.</div>';
+}
+
+async function load() {
+  try {
+    const res = await fetch('/api/tasks');
+    const data = await res.json();
+    state.tasks = data.tasks || [];
+    state.summary = data.summary || null;
+    render();
+    renderSummary();
+  } catch (err) {
+    $('task-list').innerHTML = '<div class="empty">Could not load tasks. Is the server running?</div>';
+    console.error(err);
+  }
+}
+
+async function completeTask(id) {
+  try {
+    const res = await fetch(`/api/tasks/${id}/complete`, { method: 'POST' });
+    if (!res.ok) throw new Error('failed');
+    await load();
+    toast('Task completed. One less thing.');
+  } catch {
+    toast('Could not complete task.');
+  }
+}
+
+async function createTask(payload) {
+  const res = await fetch('/api/tasks', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.error || 'Could not create task');
+  }
+  await load();
+}
+
+function toast(message) {
+  const el = $('toast');
+  el.textContent = message;
+  el.classList.add('show');
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => el.classList.remove('show'), 2400);
+}
+
+function setupDate() {
+  const now = new Date();
+  const h = now.getHours();
+  const part = h < 12 ? 'morning' : h < 18 ? 'afternoon' : 'evening';
+  $('daypart').textContent = part;
+  $('today-label').textContent = now.toLocaleDateString('en-US', {
+    weekday: 'long',
+    month: 'long',
+    day: 'numeric'
+  });
+}
+
+function setupDialog() {
+  const dialog = $('task-dialog');
+  const form = $('task-form');
+  const err = $('form-error');
+
+  $('add-open').addEventListener('click', () => {
+    err.hidden = true;
+    form.reset();
+    dialog.showModal();
+    form.querySelector('input[name="title"]').focus();
+  });
+  $('cancel-add').addEventListener('click', () => dialog.close());
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const data = new FormData(form);
+    const title = String(data.get('title') || '').trim();
+    if (!title) {
+      err.textContent = 'A title is required.';
+      err.hidden = false;
+      return;
+    }
+    const dueLocal = String(data.get('dueAt') || '');
+    const payload = {
+      title,
+      assignee: String(data.get('assignee') || '').trim() || 'Unassigned',
+      dueAt: dueLocal ? new Date(dueLocal).toISOString() : undefined
+    };
+    try {
+      await createTask(payload);
+      dialog.close();
+      toast('Task created.');
+    } catch (error) {
+      err.textContent = error.message;
+      err.hidden = false;
+    }
+  });
+}
+
+function setupFilters() {
+  document.querySelectorAll('.seg').forEach((el) => {
+    el.addEventListener('click', () => {
+      document.querySelectorAll('.seg').forEach((b) => b.classList.remove('active'));
+      el.classList.add('active');
+      state.filter = el.dataset.filter;
+      render();
+    });
+  });
+}
+
+function setupCopy() {
+  $('copy-weekly').addEventListener('click', async () => {
+    const s = state.summary;
+    if (!s) return;
+    const text = [
+      '📊 Weekly report',
+      `Completion: ${s.completionRate}%`,
+      `Done: ${s.done} / ${s.total}`,
+      `Open: ${s.open} · Overdue: ${s.overdue}`,
+      '',
+      ...s.byAssignee.map((p) => `• ${p.assignee}: ${p.done}/${p.total}`)
+    ].join('\n');
+    try {
+      await navigator.clipboard.writeText(text);
+      toast('Weekly summary copied — paste it in your team chat.');
+    } catch {
+      toast('Clipboard is unavailable. Select the text manually.');
+    }
+  });
+}
+
+setupDate();
+setupDialog();
+setupFilters();
+setupCopy();
+load();
+setInterval(load, 30000);
